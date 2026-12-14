@@ -8,31 +8,28 @@ import {
 export const tokens = {
   font: '"Fira Code", monospace',
   size: {
-    utility: "0.9375rem",
     body: "1.125rem",
-    command: "1.25rem",
     name: "2rem",
   },
   space: {
     tiny: "0.25rem",
     small: "0.75rem",
-    medium: "1.5rem",
-    large: "2.5rem",
-    section: "4rem",
   },
   motion: {
-    fast: 0.15,
     hover: 0.28,
-    word: 0.45,
+    icon: 0.58,
+    enter: 0.52,
+    exit: 0.46,
     wordMin: 3000,
     wordMax: 6000,
     ease: [0.16, 1, 0.3, 1] as const,
   },
   layout: {
     width: "56rem",
-    edge: "clamp(1.5rem, 3.45vw, 3.5rem)",
+    themeTarget: "2.75rem",
+    corner:
+      "max(1rem, env(safe-area-inset-bottom), env(safe-area-inset-right))",
     top: "clamp(1.5rem, 4dvh, 3rem)",
-    mobileTop: "clamp(1.5rem, 4dvh, 3rem)",
   },
 } as const;
 
@@ -70,7 +67,7 @@ globalFontFace("Fira Code", {
   fontDisplay: "swap",
 });
 globalStyle("*", { boxSizing: "border-box" });
-globalStyle("html", { fontSize: "16px", scrollbarGutter: "stable" });
+globalStyle("html", { fontSize: "16px", overflow: "hidden" });
 globalStyle("body", { margin: 0 });
 globalStyle("body, input, button", {
   fontFamily: tokens.font,

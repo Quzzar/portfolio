@@ -8,7 +8,7 @@ web
 
 ## Product Purpose
 
-Aaron Cassar’s personal website: a deliberately bare, beautifully polished introduction with a secret terminal and real commands. The user explicitly wants to embrace how little a conventional personal website matters and make something playful.
+Aaron Cassar’s personal website: a deliberately bare, beautifully polished introduction with a visible browser terminal. The user explicitly wants to embrace how little a conventional personal website matters and make something playful.
 
 ## Capabilities and Constraints
 
@@ -16,7 +16,7 @@ Keep the configured custom domain, aaroncassar.com, connected to GitHub Pages. P
 
 ## Brand Commitments
 
-Extremely minimal, coder-like, simple. Polish rather than volume. One surprising moment that can open into something more elaborate. Aaron identifies as a founder, engineer, and designer, rather than a software engineer. Three independent columns start with those words and change into builder, artist, creative, adventurer, maker, and explorer.
+Extremely minimal, coder-like, simple. Polish rather than volume. The only control outside the terminal is the theme switch. The two themes compete for the screen and either can win. Aaron identifies as a founder, engineer, and designer, rather than a software engineer. Three independent columns start with those words and change into builder, artist, creative, adventurer, maker, explorer, developer, wright, grembo, apeiron, and nerd.
 
 ## Evidence on Hand
 

@@ -1,14 +1,5 @@
-import { COMMANDS } from "./commands";
+import type { IFileSystem } from "just-bash/browser";
 
-const COMMAND_NAMES = [
-  ...COMMANDS,
-  "cat",
-  "whoami",
-  "projects",
-  "email",
-  "./play",
-].sort();
-const FILES = ["about.txt", "contact.txt", "work.txt"];
 export type Completion = {
   before: string;
   after: string;
@@ -16,27 +7,54 @@ export type Completion = {
   index: number;
 };
 
-/** The shell layer completes the token at the caret, preserving the rest of the line. */
-export function completeToken(line: string, cursor: number): Completion | null {
+/** Resolve the token at the caret against the current virtual working directory. */
+export async function completeToken(
+  line: string,
+  cursor: number,
+  commands: string[],
+  fs: IFileSystem,
+  cwd: string,
+  home: string,
+): Promise<Completion | null> {
   const left = line.slice(0, cursor);
-  const token = left.match(/\S*$/)?.[0] ?? "";
+  const token = left.match(/(?:\\ |[^\s|;&<>])*$/)?.[0] ?? "";
   const start = cursor - token.length;
-  const right = line.slice(cursor).match(/^\S*/)?.[0] ?? "";
-  const words = left.slice(0, start).trim().split(/\s+/).filter(Boolean);
-  const pool =
-    words.length === 0
-      ? COMMAND_NAMES
-      : words[0] === "cat"
-        ? FILES
-        : words[0] === "ls"
-          ? ["-a", "-la"]
-          : [];
-  const choices = pool.filter((word) => word.startsWith(token));
+  const before = line.slice(0, start);
+  const right = line.slice(cursor).match(/^[^\s|;&<>]*/)?.[0] ?? "";
+  const segment = before.split(/[|;&]/).at(-1)?.trim() ?? "";
+  const command = segment.split(/\s+/)[0];
+  const path = token.replaceAll("\\ ", " ");
+  const slash = path.lastIndexOf("/") + 1;
+  let choices: string[];
+  if (!segment && !slash) {
+    choices = commands.filter((name) => name.startsWith(token));
+  } else if (command === "ls" && token.startsWith("-")) {
+    choices = ["-a", "-l", "-la", "-lh", "-R"].filter((flag) =>
+      flag.startsWith(token),
+    );
+  } else {
+    const prefix = path.slice(0, slash);
+    const fragment = path.slice(slash);
+    const dir = fs.resolvePath(cwd, prefix.replace(/^~\//, home + "/") || ".");
+    if (!(await fs.exists(dir)) || !(await fs.stat(dir)).isDirectory)
+      return null;
+    const entries = await fs.readdirWithFileTypes!(dir);
+    choices = entries
+      .filter(
+        (e) =>
+          e.name.startsWith(fragment) &&
+          (!e.name.startsWith(".") || fragment.startsWith(".")) &&
+          (command !== "cd" || e.isDirectory),
+      )
+      .map((e) =>
+        (prefix + e.name + (e.isDirectory ? "/" : "")).replaceAll(" ", "\\ "),
+      );
+  }
   if (!choices.length) return null;
   return {
-    before: line.slice(0, start),
+    before,
     after: line.slice(cursor + right.length),
-    choices,
+    choices: choices.sort().slice(0, 200),
     index: -1,
   };
 }

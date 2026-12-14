@@ -1,88 +1,3 @@
-export type ContentView =
-  | "help"
-  | "work"
-  | "about"
-  | "contact"
-  | "resume"
-  | "files"
-  | "hidden"
-  | "coffee"
-  | "sudo"
-  | "error";
-
-export type CommandResult =
-  | { kind: "content"; view: ContentView; message?: string }
-  | { kind: "clear" | "exit" | "theme" | "play" };
-
-export const COMMANDS = [
-  "help",
-  "work",
-  "about",
-  "contact",
-  "resume",
-  "hello",
-  "ls",
-  "clear",
-  "theme",
-  "exit",
-  "play",
-  "coffee",
-  "sudo",
-] as const;
-
-/** This is an allowlisted browser interaction, never an executable shell. */
-export function resolveCommand(input: string): CommandResult {
-  const command = input.trim().toLowerCase().replace(/\s+/g, " ");
-  switch (command) {
-    case "hello":
-    case "hi":
-    case "help":
-    case "?":
-      return { kind: "content", view: "help" };
-    case "work":
-    case "projects":
-    case "cat work.txt":
-      return { kind: "content", view: "work" };
-    case "about":
-    case "whoami":
-    case "cat about.txt":
-      return { kind: "content", view: "about" };
-    case "contact":
-    case "email":
-    case "cat contact.txt":
-      return { kind: "content", view: "contact" };
-    case "resume":
-    case "résumé":
-      return { kind: "content", view: "resume" };
-    case "ls":
-      return { kind: "content", view: "files" };
-    case "ls -a":
-    case "ls -la":
-      return { kind: "content", view: "hidden" };
-    case "coffee":
-      return { kind: "content", view: "coffee" };
-    case "sudo":
-    case "sudo make something cool":
-      return { kind: "content", view: "sudo" };
-    case "clear":
-      return { kind: "clear" };
-    case "exit":
-    case "quit":
-      return { kind: "exit" };
-    case "theme":
-      return { kind: "theme" };
-    case "play":
-    case "./play":
-      return { kind: "play" };
-    default:
-      return {
-        kind: "content",
-        view: "error",
-        message: `Command not found: ${input.trim()}. Try “help”.`,
-      };
-  }
-}
-
 export type Project = { name: string; detail: string; url: string };
 
 export const PROJECTS: readonly Project[] = [
@@ -117,3 +32,25 @@ export const PROJECTS: readonly Project[] = [
     url: "https://github.com/Quzzar",
   },
 ];
+
+export const ABOUT =
+  "Aaron Cassar\nFounder, engineer, designer.\nSystem design. Product design.";
+export const CONTACT =
+  "contact@aaroncassar.com\nhttps://github.com/Quzzar\nhttps://www.linkedin.com/in/quzzar/";
+
+export const WORDS = [
+  "founder",
+  "engineer",
+  "designer",
+  "builder",
+  "creative",
+  "maker",
+  "adventurer",
+  "artist",
+  "explorer",
+  "developer",
+  "wright",
+  "grembo",
+  "apeiron",
+  "nerd",
+] as const;

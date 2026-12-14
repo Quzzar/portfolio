@@ -1,26 +1,13 @@
+import { contours } from "d3-contour";
 import { BATTLE, Territory, battleRandom } from "./territory";
 import type { Point, Side } from "./territory";
 
 /** Smooth contested cells into a moving liquid boundary; units stay in the model. */
-export function createTerritoryBattle(
-  canvas: HTMLCanvasElement,
-  origin: Point,
-) {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+export function createTerritoryBattle(page: HTMLElement, origin: Point) {
+  const width = page.clientWidth;
+  const height = page.clientHeight;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
   const simulation = new Territory(width, height, origin, battleRandom(seed));
-  const mask = canvas;
-  const resolution = Math.min(
-    window.devicePixelRatio,
-    2,
-    Math.max(1, Math.sqrt(1_500_000 / (width * height))),
-  );
-  mask.width = Math.ceil(width * resolution);
-  mask.height = Math.ceil(height * resolution);
-  const context = mask.getContext("2d");
-  if (!context) throw new Error("Territory canvas unavailable");
-
   const field = Float32Array.from(simulation.owners);
   const horizontal = new Float32Array(field.length);
   const smooth = new Float32Array(field.length);
@@ -50,12 +37,19 @@ export function createTerritoryBattle(
   let cancel: (() => void) | undefined;
   let disposed = false;
 
-  const draw = (): string => {
+  // One extra sample beyond each edge keeps the contour outside the viewport at full coverage.
+  const nx = columns * 2,
+    ny = rows * 2;
+  const density = new Array<number>((nx + 3) * (ny + 3));
+  const trace = contours().size([nx + 3, ny + 3]);
+  const draw = (dt: number): string => {
+    // Interpolate between simulation ticks at the display refresh rate.
+    const blend = 1 - Math.exp(-dt / 0.15);
     // Ease cell transfers in time, then convolve spatially before tracing the half-density contour.
     for (let i = 0; i < field.length; i++)
       field[i] =
         (field[i] ?? 0) +
-        ((simulation.owners[i] ?? 0) - (field[i] ?? 0)) * 0.28;
+        ((simulation.owners[i] ?? 0) - (field[i] ?? 0)) * blend;
     for (let y = 0; y < rows; y++)
       for (let x = 0; x < columns; x++) {
         let value = 0;
@@ -74,69 +68,39 @@ export function createTerritoryBattle(
               0) * (weights[k + 2] ?? 0);
         smooth[y * columns + x] = value / 16;
       }
-    // Trace the density contour as geometry. Native canvas antialiasing covers only the edge pixel.
-    const path = new Path2D();
-    const nx = columns * 2,
-      ny = rows * 2;
-    const densities = new Float32Array((nx + 1) * (ny + 1));
-    for (let y = 0; y <= ny; y++)
-      for (let x = 0; x <= nx; x++) {
+    // Trace just the boundary. A CSS path is painted synchronously, without decoding a new image each frame.
+    for (let y = -1; y <= ny + 1; y++)
+      for (let x = -1; x <= nx + 1; x++) {
         const gx = x / 2 - 0.5,
           gy = y / 2 - 0.5;
-        densities[y * (nx + 1) + x] = sample(
+        density[(y + 1) * (nx + 3) + x + 1] = sample(
           gx + Math.sin(gy / 4 + elapsed * 2.4) * 0.35,
           gy + Math.sin(gx / 5 - elapsed * 2.1) * 0.3,
         );
       }
-    type Vertex = { x: number; y: number; value: number };
-    const triangle = (vertices: Vertex[]): void => {
-      const clipped: Vertex[] = [];
-      for (let i = 0; i < vertices.length; i++) {
-        const start = vertices[i]!,
-          end = vertices[(i + 1) % vertices.length]!;
-        if (start.value >= 0.5) clipped.push(start);
-        if (start.value >= 0.5 !== end.value >= 0.5) {
-          const t = (0.5 - start.value) / (end.value - start.value);
-          clipped.push({
-            x: start.x + (end.x - start.x) * t,
-            y: start.y + (end.y - start.y) * t,
-            value: 0.5,
-          });
+    const scaleX = page.clientWidth / nx,
+      scaleY = page.clientHeight / ny;
+    const { coordinates } = trace.contour(density, 0.5);
+    if (!coordinates.length) return "inset(100%)";
+    let path = "";
+    for (const polygon of coordinates) {
+      for (const ring of polygon) {
+        path += "M";
+        for (const point of ring) {
+          path +=
+            ((point[0]! - 1.5) * scaleX).toFixed(2) +
+            " " +
+            ((point[1]! - 1.5) * scaleY).toFixed(2) +
+            " ";
         }
+        path += "Z";
       }
-      if (!clipped.length) return;
-      path.moveTo(clipped[0]!.x, clipped[0]!.y);
-      for (const vertex of clipped.slice(1)) path.lineTo(vertex.x, vertex.y);
-      path.closePath();
-    };
-    for (let y = 0; y < ny; y++)
-      for (let x = 0; x < nx; x++) {
-        const vertex = (dx: number, dy: number): Vertex => ({
-          x: ((x + dx) * mask.width) / nx,
-          y: ((y + dy) * mask.height) / ny,
-          value: densities[(y + dy) * (nx + 1) + x + dx] ?? 0,
-        });
-        const a = vertex(0, 0),
-          b = vertex(1, 0),
-          c = vertex(1, 1),
-          d = vertex(0, 1);
-        if ([a, b, c, d].every((v) => v.value >= 0.5))
-          path.rect(a.x, a.y, b.x - a.x, d.y - a.y);
-        else if ([a, b, c, d].some((v) => v.value >= 0.5)) {
-          triangle([a, b, c]);
-          triangle([a, c, d]);
-        }
-      }
-    context.clearRect(0, 0, mask.width, mask.height);
-    context.fill(path);
-    canvas.dataset["claimed"] = String(simulation.claimed);
-    canvas.dataset["factories"] = String(simulation.factories.length);
-    canvas.dataset["reversals"] = String(simulation.reversals);
-    return `url("${mask.toDataURL()}")`;
+    }
+    return `path(evenodd, "${path}")`;
   };
   return {
-    initialMask: draw(),
-    play(onFrame: (mask: string) => void): Promise<Side | null> {
+    play(onFrame: (clip: string) => void): Promise<Side | null> {
+      onFrame(draw(0));
       return new Promise((resolve) => {
         let last = performance.now();
         let accumulator = 0;
@@ -151,20 +115,18 @@ export function createTerritoryBattle(
             finish(null);
             return;
           }
-          const dt = Math.min((now - last) / 1000, 0.1);
+          const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
           last = now;
           elapsed += dt;
           accumulator += simulation.winner === null ? dt * BATTLE.speed : dt;
-          let changed = false;
           while (accumulator >= BATTLE.tick) {
             if (simulation.winner === null) simulation.step(BATTLE.tick);
             else {
               settling += BATTLE.tick;
             }
             accumulator -= BATTLE.tick;
-            changed = true;
           }
-          if (changed) onFrame(draw());
+          onFrame(draw(dt));
           if (simulation.winner !== null && settling >= BATTLE.finishSeconds) {
             finish(simulation.winner);
           } else frame = requestAnimationFrame(update);
@@ -175,7 +137,6 @@ export function createTerritoryBattle(
     dispose(): void {
       disposed = true;
       cancel?.();
-      context.clearRect(0, 0, width, height);
     },
   };
 }

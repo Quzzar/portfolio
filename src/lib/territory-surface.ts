@@ -5,19 +5,13 @@ import type { Theme } from "../atoms/theme";
 /** A visual-only live mirror. The real page continues to own every interaction. */
 export function createTerritorySurface(source: HTMLElement, theme: Theme) {
   const copies = new WeakMap<Node, Node>();
-  const canvases = new Map<HTMLCanvasElement, HTMLCanvasElement>();
   function copy(node: Node): Node {
-    if (
-      node instanceof HTMLStyleElement ||
-      node instanceof HTMLScriptElement ||
-      (node instanceof HTMLCanvasElement && node.hasAttribute("data-battle"))
-    )
+    if (node instanceof HTMLStyleElement || node instanceof HTMLScriptElement)
       return document.createComment("visual-only");
     const clone = node.cloneNode(false);
     copies.set(node, clone);
     if (clone instanceof Element) clone.removeAttribute("id");
-    if (node instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement)
-      canvases.set(node, clone);
+
     for (const child of node.childNodes) clone.appendChild(copy(child));
     return clone;
   }
@@ -30,20 +24,9 @@ export function createTerritorySurface(source: HTMLElement, theme: Theme) {
   overlay.setAttribute("aria-hidden", "true");
   overlay.inert = true;
   overlay.appendChild(page);
-  const palette = (): void => {
-    page.classList.remove(light, dark);
-    page.classList.add(theme === "dark" ? dark : light);
-    page.dataset["theme"] = theme;
-  };
-  function syncSize(): void {
-    const bounds = source.getBoundingClientRect();
-    overlay.style.left = `${bounds.left}px`;
-    overlay.style.top = `${bounds.top}px`;
-    overlay.style.width = `${bounds.width}px`;
-    overlay.style.height = `${bounds.height}px`;
-  }
-  palette();
-  syncSize();
+  page.classList.remove(light, dark);
+  page.classList.add(theme === "dark" ? dark : light);
+  page.dataset["theme"] = theme;
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       const target = copies.get(record.target);
@@ -76,7 +59,6 @@ export function createTerritorySurface(source: HTMLElement, theme: Theme) {
         }
       }
     }
-    palette();
   });
   observer.observe(source, {
     subtree: true,
@@ -93,7 +75,6 @@ export function createTerritorySurface(source: HTMLElement, theme: Theme) {
     }
   };
   source.addEventListener("scroll", scroll, true);
-  window.addEventListener("resize", syncSize);
   document.body.appendChild(overlay);
   for (const original of [source, ...source.querySelectorAll("*")]) {
     const clone = copies.get(original);
@@ -102,42 +83,28 @@ export function createTerritorySurface(source: HTMLElement, theme: Theme) {
       clone.scrollLeft = original.scrollLeft;
     }
   }
-  function syncInteraction(): void {
-    for (const clone of overlay.querySelectorAll(
-      "[data-territory-hover], [data-territory-focus]",
-    )) {
-      clone.removeAttribute("data-territory-hover");
-      clone.removeAttribute("data-territory-focus");
-    }
-    for (const original of source.querySelectorAll(":hover, :focus-visible")) {
-      const clone = copies.get(original);
-      if (!(clone instanceof Element)) continue;
-      if (original.matches(":hover"))
-        clone.setAttribute("data-territory-hover", "");
-      if (original.matches(":focus-visible"))
-        clone.setAttribute("data-territory-focus", "");
-    }
-  }
-  syncInteraction();
+  // The cursor may already be halfway through a blink when the liquid edge starts.
+  const cursor = source.querySelector(".xterm-cursor");
+  const cursorCopy = cursor && copies.get(cursor);
+  const blink = cursor?.getAnimations()[0];
+  const mirrorBlink =
+    cursorCopy instanceof Element && cursorCopy.getAnimations()[0];
+  if (blink && mirrorBlink && blink.startTime !== null)
+    mirrorBlink.startTime = blink.startTime;
+  const button = source.querySelector("button");
+  const buttonCopy = button && copies.get(button);
   return {
-    draw(mask: string): void {
-      overlay.style.maskImage = mask;
-      syncInteraction();
-      for (const [original, clone] of canvases) {
-        if (!source.contains(original)) {
-          canvases.delete(original);
-          continue;
-        }
-        if (clone.width !== original.width) clone.width = original.width;
-        if (clone.height !== original.height) clone.height = original.height;
-        clone.getContext("2d")?.drawImage(original, 0, 0);
-      }
+    draw(clip: string): void {
+      overlay.style.clipPath = clip;
+      if (button && buttonCopy instanceof HTMLElement)
+        buttonCopy.toggleAttribute(
+          "data-territory-focus",
+          button.matches(":focus-visible"),
+        );
     },
     dispose(): void {
       observer.disconnect();
       source.removeEventListener("scroll", scroll, true);
-      window.removeEventListener("resize", syncSize);
-      canvases.clear();
       overlay.remove();
     },
   };

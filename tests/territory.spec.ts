@@ -1,6 +1,17 @@
 import { test, expect } from "@playwright/test";
 import { Territory, BATTLE } from "../src/lib/territory";
 
+// The viewport and origin affect the result. These seeds cover both outcomes on both test devices.
+async function seedBattle(page: import("@playwright/test").Page, seed: number) {
+  await page.addInitScript((seed: number) => {
+    Object.defineProperty(crypto, "getRandomValues", {
+      value: (array: Uint32Array) => {
+        array[0] = seed;
+        return array;
+      },
+    });
+  }, seed);
+}
 function random(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -50,43 +61,79 @@ test("button battle starts at the icon, renders fluid territory, and finishes wi
   page,
 }) => {
   test.setTimeout(65000);
+  await seedBattle(page, 7919);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.locator('[data-ready="true"]')).toBeAttached();
   const button = page.getByRole("button", { name: "Use dark theme" });
   const bounds = await button.boundingBox();
+  const icon = page.locator("#root button svg");
+  const outline = icon.locator(":scope > path");
+  const sun = await outline.getAttribute("d");
   const started = Date.now();
-  await button.click();
-  const canvas = page.locator("canvas[data-battle]");
-  await expect(canvas).toHaveAttribute("data-battle", "true");
-  expect(Number(await canvas.getAttribute("data-origin-x"))).toBeCloseTo(
+  if (test.info().project.use.hasTouch) {
+    await button.tap();
+    await page.touchscreen.tap(
+      bounds!.x + bounds!.width / 2,
+      bounds!.y + bounds!.height / 2,
+    );
+  } else await button.click();
+  const trigger = page.locator("#root button[data-battling]");
+  await expect(trigger).toHaveAttribute("data-battling", "true");
+  expect(Number(await trigger.getAttribute("data-origin-x"))).toBeCloseTo(
     bounds!.x + bounds!.width / 2,
   );
-  expect(Number(await canvas.getAttribute("data-origin-y"))).toBeCloseTo(
+  expect(Number(await trigger.getAttribute("data-origin-y"))).toBeCloseTo(
     bounds!.y + bounds!.height / 2,
   );
-  await page.waitForTimeout(5000);
-  expect(Number(await canvas.getAttribute("data-reversals"))).toBeGreaterThan(
-    0,
+  await expect(icon).toHaveAttribute("data-night", "true");
+  await expect(outline).not.toHaveAttribute("d", sun!);
+  await expect(
+    page.locator("[data-territory-copy] button svg"),
+  ).toHaveAttribute("data-night", "true");
+  // Both palettes must show the same whole word at the same point in its roll.
+  await page.waitForFunction(
+    () => {
+      const words = document.querySelectorAll(
+        "#root [data-identity-column] > span",
+      );
+      const copy = document.querySelectorAll(
+        "[data-territory-copy] [data-identity-column] > span",
+      );
+      const moving = Array.from(words).findIndex((node) => {
+        const alpha = Number(getComputedStyle(node).opacity);
+        return alpha > 0.2 && alpha < 0.8;
+      });
+      if (moving < 0) return false;
+      if (words[moving]!.childElementCount)
+        throw new Error("Word split into separate elements");
+      const word = getComputedStyle(words[moving]!);
+      const mirror = getComputedStyle(copy[moving]!);
+      if (
+        word.opacity !== mirror.opacity ||
+        word.transform !== mirror.transform
+      )
+        throw new Error("Theme layers disagree on a moving word");
+      return true;
+    },
+    undefined,
+    { timeout: 10000 },
   );
-  expect(Number(await canvas.getAttribute("data-factories"))).toBeGreaterThan(
-    4,
-  );
+  const overlay = page.locator("[data-territory-copy]");
+  await expect(overlay).toHaveCSS("clip-path", /^path\(/);
+  await expect(overlay).toHaveCSS("mask-image", "none");
   await page.screenshot({
     path: `.impeccable/review/fluid-dark-${test.info().project.name}.png`,
   });
-  await expect(canvas).toHaveAttribute("data-battle", "false", {
+  await expect(trigger).toHaveAttribute("data-battling", "false", {
     timeout: 60000,
   });
   expect(Date.now() - started).toBeGreaterThan(0);
   expect(Date.now() - started).toBeLessThan(60000);
   await expect(page.locator("#root [data-battling]")).toBeEnabled();
-  expect(
-    await page.evaluate(() =>
-      document.documentElement.style.getPropertyValue("--theme-territory-mask"),
-    ),
-  ).toBe("");
+  await expect(overlay).toHaveCount(0);
+  await expect(page.locator('[data-theme="dark"]')).toBeVisible();
   const input = page.getByRole("textbox", { name: "Terminal input" });
   await input.pressSequentially("about");
   await input.press("Enter");
@@ -105,8 +152,8 @@ test("terminal battle starts at the submitted word and reduced motion switches i
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "Use dark theme" }).click();
   await expect(page.locator('[data-theme="dark"]')).toBeVisible();
-  await expect(page.locator("canvas[data-battle]")).toHaveAttribute(
-    "data-battle",
+  await expect(page.locator("#root button[data-battling]")).toHaveAttribute(
+    "data-battling",
     "false",
   );
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -115,19 +162,23 @@ test("terminal battle starts at the submitted word and reduced motion switches i
   const row = page.locator(".xterm-rows > div").filter({ hasText: "theme" });
   const bounds = await row.boundingBox();
   await input.press("Enter");
-  const canvas = page.locator("canvas[data-battle]");
-  await expect(canvas).toHaveAttribute("data-battle", "true");
+  const trigger = page.locator("#root button[data-battling]");
+  await expect(trigger).toHaveAttribute("data-battling", "true");
   expect(
-    Number(await canvas.getAttribute("data-origin-y")),
+    Number(await trigger.getAttribute("data-origin-y")),
   ).toBeGreaterThanOrEqual(bounds!.y);
   expect(
-    Number(await canvas.getAttribute("data-origin-y")),
+    Number(await trigger.getAttribute("data-origin-y")),
   ).toBeLessThanOrEqual(bounds!.y + bounds!.height);
-  await page.waitForTimeout(5000);
+  await expect(page.locator("#root button svg")).toHaveAttribute(
+    "data-night",
+    "false",
+  );
+  await expect(page.locator("#root button svg g")).toHaveCSS("opacity", "1");
   await page.screenshot({
     path: `.impeccable/review/fluid-light-${test.info().project.name}.png`,
   });
-  await expect(canvas).toHaveAttribute("data-battle", "false", {
+  await expect(trigger).toHaveAttribute("data-battling", "false", {
     timeout: 60000,
   });
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -153,8 +204,8 @@ test("a wrapped mixed-case theme command starts a battle without stopping the sh
   const input = page.getByRole("textbox", { name: "Terminal input" });
   await input.pressSequentially(" ".repeat(columns - 19) + "ThEmE");
   await input.press("Enter");
-  await expect(page.locator("canvas[data-battle]")).toHaveAttribute(
-    "data-battle",
+  await expect(page.locator("#root button[data-battling]")).toHaveAttribute(
+    "data-battling",
     "true",
   );
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -164,22 +215,20 @@ test("a victorious defender retains the original theme and restores controls", a
   page,
 }) => {
   test.setTimeout(65000);
-  await page.addInitScript((seed: number) => {
-    Object.defineProperty(crypto, "getRandomValues", {
-      value: (array: Uint32Array) => {
-        array[0] = seed;
-        return array;
-      },
-    });
-  }, 87109);
+  await seedBattle(page, 316760);
   await page.goto("/");
   await page.getByRole("button", { name: "Use dark theme" }).click();
-  const canvas = page.locator("canvas[data-battle]");
-  await expect(canvas).toHaveAttribute("data-battle", "true");
-  await expect(canvas).toHaveAttribute("data-battle", "false", {
+  const trigger = page.locator("#root button[data-battling]");
+  await expect(trigger).toHaveAttribute("data-battling", "true");
+  await expect(trigger).toHaveAttribute("data-battling", "false", {
     timeout: 60000,
   });
   await expect(page.locator('[data-theme="light"]')).toBeVisible();
+  await expect(page.locator("#root button svg")).toHaveAttribute(
+    "data-night",
+    "false",
+  );
+  await expect(page.locator("#root button svg g")).toHaveCSS("opacity", "1");
   await expect(
     page.getByRole("button", { name: "Use dark theme" }),
   ).toBeEnabled();
@@ -195,9 +244,9 @@ test("interaction and repeated theme commands leave the current battle running",
   const input = page.getByRole("textbox", { name: "Terminal input" });
   await input.pressSequentially("theme");
   await input.press("Enter");
-  const canvas = page.locator("canvas[data-battle]");
-  await expect(canvas).toHaveAttribute("data-battle", "true");
-  const origin = await canvas.getAttribute("data-origin-y");
+  const trigger = page.locator("#root button[data-battling]");
+  await expect(trigger).toHaveAttribute("data-battling", "true");
+  const origin = await trigger.getAttribute("data-origin-y");
   await page.getByRole("heading", { name: "Aaron Cassar" }).click();
   await input.pressSequentially("about");
   await input.press("Enter");
@@ -209,13 +258,13 @@ test("interaction and repeated theme commands leave the current battle running",
   );
   await input.pressSequentially("theme");
   await input.press("Enter");
-  await expect(canvas).toHaveAttribute("data-battle", "true");
-  await expect(canvas).toHaveAttribute("data-origin-y", origin!);
+  await expect(trigger).toHaveAttribute("data-battling", "true");
+  await expect(trigger).toHaveAttribute("data-origin-y", origin!);
   await expect(page.locator("[data-territory-copy]")).toHaveCount(1);
   await page.screenshot({
     path: `.impeccable/review/fluid-interaction-${test.info().project.name}.png`,
   });
-  await expect(canvas).toHaveAttribute("data-battle", "false", {
+  await expect(trigger).toHaveAttribute("data-battling", "false", {
     timeout: 60000,
   });
   await expect(page.locator("[data-territory-copy]")).toHaveCount(0);

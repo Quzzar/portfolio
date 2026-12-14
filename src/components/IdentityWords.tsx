@@ -8,20 +8,30 @@ import {
 import { tokens } from "../styles/theme.css";
 import * as styles from "../styles/home.css";
 
-const WORDS = [
-  "founder",
-  "engineer",
-  "designer",
-  "builder",
-  "creative",
-  "maker",
-  "adventurer",
-  "artist",
-  "explorer",
-] as const;
+import { WORDS } from "../lib/commands";
 const INITIAL_WORDS = ["founder", "engineer", "designer"];
 
-/** Three independent clipped lines, borrowing Prebreak’s masked phrase transition. */
+// Match the quintic acceleration and deceleration of Prebreak’s opening line.
+function easeWord(t: number): number {
+  return t < 0.5 ? (2 * t) ** 5 / 2 : 1 - (2 * (1 - t)) ** 5 / 2;
+}
+const timing = tokens.motion;
+// Animate custom properties so the inert theme copy sees the same frame as the live text.
+const wordMotion = {
+  hidden: { "--rise": "105%", "--alpha": 0 },
+  visible: {
+    "--rise": "0%",
+    "--alpha": 1,
+    transition: { duration: timing.enter, ease: easeWord },
+  },
+  exit: {
+    "--rise": "-105%",
+    "--alpha": 0,
+    transition: { duration: timing.exit, ease: easeWord },
+  },
+};
+
+/** Fixed slots keep the name and prompt still as whole words roll through. */
 export function IdentityWords() {
   const shouldReduceMotion = useReducedMotion();
   const [displayed, setDisplayed] = useState(INITIAL_WORDS);
@@ -49,10 +59,7 @@ export function IdentityWords() {
             const current = previous[column];
             if (next && current) {
               // An outgoing word remains visible briefly; reserve it until its exit ends.
-              departing.current.set(
-                current,
-                now + tokens.motion.word * 1000 + 50,
-              );
+              departing.current.set(current, now + timing.exit * 1000);
               const words = previous.map((word, index) =>
                 index === column ? next : word,
               );
@@ -85,21 +92,22 @@ export function IdentityWords() {
               data-identity-column={column}
               data-word={word}
             >
-              <AnimatePresence initial={false}>
-                <motion.span
-                  key={word}
-                  className={styles.word}
-                  initial={{ y: "100%", opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: "-100%", opacity: 0 }}
-                  transition={{
-                    duration: tokens.motion.word,
-                    ease: tokens.motion.ease,
-                  }}
-                >
-                  {word}.
-                </motion.span>
-              </AnimatePresence>
+              {shouldReduceMotion ? (
+                <span className={styles.word}>{word}.</span>
+              ) : (
+                <AnimatePresence initial={false}>
+                  <motion.span
+                    key={word}
+                    className={styles.word}
+                    variants={wordMotion}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                  >
+                    {word}.
+                  </motion.span>
+                </AnimatePresence>
+              )}
             </div>
           ),
         )}

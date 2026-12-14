@@ -2,7 +2,9 @@ import { globalStyle, keyframes, style } from "@vanilla-extract/css";
 import { color, tokens } from "./theme.css";
 
 export const page = style({
-  height: "100dvh",
+  position: "relative",
+  containerType: "size",
+  height: "var(--page-height, 100dvh)",
   color: color.ink,
   background: color.paper,
   fontSize: tokens.size.body,
@@ -16,22 +18,16 @@ export const main = style({
   width: `min(${tokens.layout.width}, calc(100% - 3rem))`,
   marginInline: "auto",
   paddingTop: tokens.layout.top,
-  paddingBottom: tokens.space.small,
+  "@container": { "(max-height: 460px)": { paddingTop: tokens.space.small } },
+  paddingBottom: `calc(${tokens.layout.themeTarget} + ${tokens.layout.corner} + ${tokens.space.small})`,
   flex: 1,
   minHeight: 0,
   display: "flex",
   flexDirection: "column",
-  "@media": {
-    "(max-width: 520px)": { paddingTop: tokens.layout.mobileTop },
-  },
-});
-export const directory = style({
-  fontSize: tokens.size.utility,
-  color: color.subtle,
-  marginBottom: tokens.space.small,
 });
 export const name = style({
   fontSize: tokens.size.name,
+  "@container": { "(max-height: 460px)": { fontSize: "1.5rem" } },
   fontWeight: 400,
   lineHeight: 1.4,
   letterSpacing: "-0.02em",
@@ -67,150 +63,77 @@ export const word = style({
   position: "absolute",
   inset: "0 0 auto 0",
   whiteSpace: "nowrap",
+  transform: "translateY(var(--rise, 0%))",
+  opacity: "var(--alpha, 1)",
 });
 export const identityWrap = style({
   position: "relative",
   width: "min(100%, 36.5ch)",
 });
-export const homeContent = style({
-  flex: 1,
-  minHeight: 0,
-  display: "flex",
-  flexDirection: "column",
-  selectors: { "&[hidden]": { display: "none" } },
-});
 const interaction = `${tokens.motion.hover}s cubic-bezier(${tokens.motion.ease.join(",")})`;
 
-export const drawnUnderline = style({
-  position: "relative",
-  selectors: {
-    "&::after": {
-      content: '""',
-      position: "absolute",
-      insetInline: 0,
-      bottom: "0.4em",
-      height: "1px",
-      background: "currentColor",
-      transform: "scaleX(0)",
-      transformOrigin: "right",
-      transition: `transform ${interaction}`,
-    },
-    "&:is(:hover, :focus-visible, [data-territory-hover], [data-territory-focus])::after":
-      {
-        transform: "scaleX(1)",
-        transformOrigin: "left",
-      },
-  },
-  "@media": {
-    "(prefers-reduced-motion: reduce)": {
-      selectors: { "&::after": { transition: "none" } },
-    },
-  },
-});
-
-export const textButton = style([
-  drawnUnderline,
-  {
-    display: "inline-flex",
-    alignItems: "center",
-    padding: "0.3rem 0",
-    minHeight: "2.75rem",
-    border: 0,
-    background: "transparent",
-    textAlign: "left",
-    textDecoration: "none",
-    color: color.secondary,
-    selectors: {
-      "&:hover": {
-        color: color.ink,
-      },
-    },
-    transition: `color ${interaction}`,
-  },
-]);
 export const terminal = style({
   marginTop: "clamp(1.5rem, 4dvh, 2.5rem)",
+  "@container": { "(max-height: 460px)": { marginTop: tokens.space.small } },
   display: "flex",
   flexDirection: "column",
   flex: 1,
   minHeight: 0,
 });
-export const footer = style({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: tokens.space.medium,
-  padding: `0.75rem ${tokens.layout.edge} max(1rem, env(safe-area-inset-bottom))`,
-  flexShrink: 0,
-  color: color.subtle,
-  fontSize: tokens.size.utility,
+export const themeButton = style({
+  display: "grid",
+  placeItems: "center",
+  position: "absolute",
+  width: tokens.layout.themeTarget,
+  height: tokens.layout.themeTarget,
+  right: tokens.layout.corner,
+  bottom: tokens.layout.corner,
+  padding: 0,
+  border: 0,
+  background: "transparent",
+  color: color.secondary,
+  touchAction: "manipulation",
+  transition: `transform ${interaction}, color ${interaction}`,
+  selectors: {
+    "&:active": { transform: "scale(0.9)" },
+    '&[aria-disabled="true"]': { cursor: "progress" },
+  },
   "@media": {
-    "(max-width: 520px)": {
-      gap: tokens.space.small,
-      fontSize: "0.8125rem",
-    },
-  },
-});
-export const social = style({
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "1.8rem",
-  "@media": { "(max-width: 520px)": { gap: "1rem" } },
-});
-export const socialLink = style([
-  drawnUnderline,
-  {
-    textDecoration: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "0.35rem",
-    minHeight: "2.75rem",
-    transition: `color ${interaction}`,
-    selectors: {
-      "&:is(:hover, :focus-visible, [data-territory-hover], [data-territory-focus])":
-        { color: color.ink },
-    },
-  },
-]);
-globalStyle(`${socialLink} svg`, {
-  transition: `transform ${interaction}`,
-});
-globalStyle(
-  `${socialLink}:is(:hover, :focus-visible, [data-territory-hover], [data-territory-focus]) svg`,
-  {
-    transform: "translate(0.12em, -0.12em)",
-    "@media": { "(prefers-reduced-motion: reduce)": { transform: "none" } },
-  },
-);
-export const themeButton = style([
-  textButton,
-  {
-    justifyContent: "center",
-    minWidth: "2.75rem",
-    flexShrink: 0,
-    padding: 0,
-    transition: `transform ${interaction}, color ${interaction}`,
-    selectors: {
-      "&::after": { display: "none" },
-      "&:hover:not(:disabled)": { transform: "rotate(-12deg) scale(1.08)" },
-      "&:active:not(:disabled)": { transform: "scale(0.92)" },
-    },
-    "@media": {
-      "(prefers-reduced-motion: reduce)": {
-        transition: "none",
-        selectors: {
-          "&:hover:not(:disabled), &:active:not(:disabled)": {
-            transform: "none",
-          },
+    "(hover: hover) and (pointer: fine)": {
+      selectors: {
+        '&:hover:not([aria-disabled="true"])': {
+          color: color.ink,
+          transform: "rotate(-12deg) scale(1.08)",
         },
       },
     },
+    "(prefers-reduced-motion: reduce)": {
+      transition: "none",
+      transform: "none !important",
+    },
   },
-]);
+});
 export const themeIcon = style({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
+  display: "block",
+  "@media": {
+    "(prefers-reduced-motion: no-preference)": {
+      transition: `transform ${tokens.motion.icon}s cubic-bezier(0.45, 0, 0.15, 1)`,
+      selectors: { '&[data-night="true"]': { transform: "rotate(10deg)" } },
+    },
+  },
+});
+globalStyle(`${themeIcon} g`, {
+  transformOrigin: "center",
+  "@media": {
+    "(prefers-reduced-motion: no-preference)": {
+      transition: `transform ${interaction} 0.18s, opacity 0.18s ease 0.2s`,
+    },
+  },
+});
+globalStyle(`${themeIcon}[data-night="true"] g`, {
+  transform: "rotate(45deg) scale(0.55)",
+  opacity: 0,
+  transitionDelay: "0s",
 });
 export const screenReader = style({
   position: "absolute",
@@ -223,32 +146,6 @@ export const screenReader = style({
   whiteSpace: "nowrap",
   border: 0,
 });
-export const playScreen = style({
-  minHeight: "100svh",
-  background: color.paper,
-  color: color.ink,
-  position: "relative",
-  overflow: "hidden",
-});
-export const canvas = style({
-  position: "fixed",
-  inset: 0,
-  width: "100%",
-  height: "100%",
-  touchAction: "none",
-});
-export const playTop = style({
-  background: color.paper,
-  position: "fixed",
-  top: tokens.layout.edge,
-  left: tokens.layout.edge,
-  right: tokens.layout.edge,
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  gap: tokens.space.medium,
-  fontSize: tokens.size.utility,
-});
 export const terminalEmulator = style({
   width: "100%",
   flex: 1,
@@ -256,7 +153,13 @@ export const terminalEmulator = style({
   outline: "none",
 });
 globalStyle(`${terminalEmulator} .xterm`, { padding: 0 });
-globalStyle(`${terminalEmulator} .xterm-viewport`, { scrollbarWidth: "thin" });
+// Keep xterm's full drag target while drawing only a slim scroll indicator.
+globalStyle(`${terminalEmulator} .scrollbar.vertical .slider`, {
+  clipPath: "inset(0 0 0 calc(100% - 3px) round 2px)",
+});
+globalStyle(`${terminalEmulator} .xterm-helper-textarea`, {
+  fontSize: "max(16px, 1em) !important",
+});
 
 // xterm marks hovered URLs inline; animate that underline without changing its cells.
 const terminalLink = `${terminalEmulator} .xterm-rows span[style*="text-decoration: underline"]`;
@@ -280,37 +183,46 @@ globalStyle(`${terminalLink}::after`, {
   "@media": { "(prefers-reduced-motion: reduce)": { animation: "none" } },
 });
 
-export const territoryCanvas = style({ display: "none" });
 export const territorySurface = style({
   position: "fixed",
   pointerEvents: "none",
   zIndex: 10,
   overflow: "hidden",
-  maskSize: "100% 100%",
-  maskRepeat: "no-repeat",
+  inset: 0,
 });
 globalStyle(
-  `${territorySurface} .xterm-viewport, ${territorySurface} .xterm-screen`,
+  `${terminalEmulator} .xterm-viewport, ${terminalEmulator} .xterm-screen`,
   { backgroundColor: `${color.paper} !important` },
 );
-globalStyle(`${territorySurface} .xterm-rows span`, {
+globalStyle(`${terminalEmulator} .xterm .xterm-rows`, {
   color: `${color.ink} !important`,
-  backgroundColor: "transparent !important",
 });
-globalStyle(`${territorySurface} .xterm-rows .xterm-cursor`, {
-  color: `${color.paper} !important`,
-  backgroundColor: `${color.ink} !important`,
-});
-globalStyle(`${territorySurface} .xterm-scrollable-element`, {
+
+globalStyle(`${terminalEmulator} .xterm-scrollable-element`, {
   backgroundColor: `${color.paper} !important`,
 });
-globalStyle(
-  `${territorySurface} .xterm .xterm-rows .xterm-cursor.xterm-cursor-block:not(.xterm-cursor-blink)`,
-  {
-    color: `${color.paper} !important`,
-    backgroundColor: `${color.ink} !important`,
+// xterm only blinks while focused. Keep the block alive before the first tap
+// and use the local palette on the other side of the moving theme boundary.
+const blink = keyframes({
+  "0%, 100%": {
+    vars: { "--cursor-fill": color.ink, "--cursor-text": color.paper },
   },
-);
-globalStyle(`${territorySurface} .xterm-rows .xterm-cursor-outline`, {
-  outlineColor: `${color.ink} !important`,
+  "50%": {
+    vars: { "--cursor-fill": "transparent", "--cursor-text": color.ink },
+  },
+});
+const block = `${terminalEmulator} .xterm .xterm-rows .xterm-cursor.xterm-cursor-block`;
+globalStyle(`${block}:not(.xterm-cursor-blink), ${territorySurface} ${block}`, {
+  backgroundColor: `var(--cursor-fill, ${color.ink}) !important`,
+  color: `var(--cursor-text, ${color.paper}) !important`,
+  "@media": {
+    "(prefers-reduced-motion: no-preference)": {
+      animation: `${blink} 1s step-end infinite`,
+    },
+  },
+});
+globalStyle(block, {
+  "@media": {
+    "(prefers-reduced-motion: reduce)": { animation: "none !important" },
+  },
 });
