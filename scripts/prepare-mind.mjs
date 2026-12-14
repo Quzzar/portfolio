@@ -1,3 +1,4 @@
+import { open } from "node:fs/promises";
 // Convert the pinned Heretic checkpoint to WebLLM's Qwen3 q4 layout.
 // Only the tokenizer, configuration and tensor layout come from MLC.
 import { createHash } from "node:crypto";
@@ -28,17 +29,71 @@ async function download(url) {
   return result;
 }
 
+// Each part has its own timeout so a stalled connection can't hang the build.
+// The complete checkpoint is still verified against the pinned SHA-256 below.
+async function fetchCheckpoint(url, path) {
+  const size = 1192135096;
+  const chunk = 32 * 1024 * 1024;
+  let next = 0,
+    completed = 0;
+  const file = await open(path, "w");
+  async function worker() {
+    while (next < size) {
+      const start = next;
+      next += chunk;
+      const end = Math.min(size, start + chunk) - 1;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const result = await fetch(url, {
+            headers: { Range: "bytes=" + start + "-" + end },
+            signal: AbortSignal.timeout(120000),
+          });
+          if (
+            result.status !== 206 ||
+            result.headers.get("content-range") !==
+              "bytes " + start + "-" + end + "/" + size
+          ) {
+            await result.body?.cancel();
+            throw new Error("Unexpected range response " + result.status);
+          }
+          const bytes = new Uint8Array(await result.arrayBuffer());
+          if (bytes.length !== end - start + 1)
+            throw new Error("Incomplete model download");
+          const written = await file.write(bytes, 0, bytes.length, start);
+          if (written.bytesWritten !== bytes.length)
+            throw new Error("Incomplete model write");
+          completed += bytes.length;
+          console.log(
+            "Checkpoint download " + Math.floor((100 * completed) / size) + "%",
+          );
+          break;
+        } catch (error) {
+          if (attempt === 3) throw error;
+          console.warn(
+            "Retrying model part " + (start / chunk + 1),
+            error.message,
+          );
+          await Bun.sleep(2000 * attempt);
+        }
+      }
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: 4 }, worker));
+  } finally {
+    await file.close();
+  }
+}
+
 const cache = "node_modules/.cache/heretic-" + commit + ".safetensors";
 const downloadSource = !process.argv[2] && !existsSync(cache);
 const source = process.argv[2] ?? (downloadSource ? cache + ".part" : cache);
 if (downloadSource) {
   console.log("Fetching Qwen3 0.6B Heretic for browser conversion (1.19 GB)");
   mkdirSync("node_modules/.cache", { recursive: true });
-  await Bun.write(
+  await fetchCheckpoint(
+    base + checkpoint + "/resolve/" + commit + "/model.safetensors",
     source,
-    await download(
-      base + checkpoint + "/resolve/" + commit + "/model.safetensors",
-    ),
   );
 }
 const hash = createHash("sha256");
